@@ -66,7 +66,7 @@ public:
         }
 
         refreshState();
-        startTimer(500);
+        startTimer(60);
     }
 
     ~ModelManagerOverlay() override { stopTimer(); }
@@ -124,7 +124,7 @@ public:
         }
 
         setupBtn.setButtonText(setupRunning
-            ? juce::String::fromUTF8("セットアップ中…")
+            ? juce::String::fromUTF8("セットアップ中 ") + juce::String(setupPercent) + "%"
             : engineReady ? juce::String::fromUTF8("再セットアップ") : juce::String::fromUTF8("エンジンをセットアップ"));
         setupBtn.setComponentID(engineReady ? "" : "primary");
         setupBtn.setEnabled(!setupRunning && activeModelId.isEmpty());
@@ -222,8 +222,18 @@ public:
         g.setColour(updateAvailable || updateUpdated ? cyan : muted);
         g.drawText(verLine, 28, 48, getWidth() - 260, 18, juce::Justification::centredLeft);
 
+        if (updateRunning) {
+            auto ubar = juce::Rectangle<float>(28, 68, float(getWidth() - 56), 4);
+            g.setColour(juce::Colour(0xff2c2738));
+            g.fillRoundedRectangle(ubar, 2);
+            juce::ColourGradient upg(pink, ubar.getX(), 0, cyan, ubar.getRight(), 0, false);
+            g.setGradientFill(upg);
+            const float fillW = juce::jmax(24.0f, ubar.getWidth() * (float(updatePercent) / 100.0f));
+            g.fillRoundedRectangle(ubar.withWidth(fillW), 2);
+        }
+
         // Engine card
-        const auto card = juce::Rectangle<float>(28, 76, float(getWidth() - 56), 92);
+        const auto card = juce::Rectangle<float>(28, 76, float(getWidth() - 56), 96);
         g.setColour(panel);
         g.fillRoundedRectangle(card, 12);
         g.setColour(engineReady ? cyan.withAlpha(0.45f) : pink.withAlpha(0.75f));
@@ -231,21 +241,35 @@ public:
 
         g.setColour(engineReady ? cyan : pink);
         g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
-        g.drawText(engineReady ? juce::String::fromUTF8("● 分離エンジン：準備完了")
-                               : juce::String::fromUTF8("● 分離エンジン：未セットアップ"),
-                   44, 88, 340, 22, juce::Justification::centredLeft);
+        g.drawText(setupRunning ? juce::String::fromUTF8("● 分離エンジン：セットアップ中（") + juce::String(setupPercent) + "%）"
+                                : engineReady ? juce::String::fromUTF8("● 分離エンジン：準備完了")
+                                              : juce::String::fromUTF8("● 分離エンジン：未セットアップ"),
+                   44, 86, 380, 22, juce::Justification::centredLeft);
 
         g.setColour(juce::Colour(0xffcfc8db));
         g.setFont(juce::FontOptions(12.0f));
-        g.drawText(setupMessage, 44, 114, getWidth() - 260, 22, juce::Justification::centredLeft);
+        g.drawText(setupMessage, 44, 111, getWidth() - 270, 22, juce::Justification::centredLeft);
 
         if (setupRunning) {
-            auto bar = juce::Rectangle<float>(44, 144, float(getWidth() - 88), 8);
-            g.setColour(juce::Colour(0xff2c2738));
-            g.fillRoundedRectangle(bar, 4);
+            auto bar = juce::Rectangle<float>(44, 142, float(getWidth() - 320), 12);
+            g.setColour(juce::Colour(0xff2a2536));
+            g.fillRoundedRectangle(bar, 6);
             juce::ColourGradient pg(pink, bar.getX(), 0, cyan, bar.getRight(), 0, false);
             g.setGradientFill(pg);
-            g.fillRoundedRectangle(bar.withWidth(bar.getWidth() * (float(setupPercent) / 100.0f)), 4);
+            const float fillW = juce::jmax(16.0f, bar.getWidth() * (float(setupPercent) / 100.0f));
+            g.fillRoundedRectangle(bar.withWidth(fillW), 6);
+
+            // Animated shimmer highlight along the filled bar
+            const float phase = float(std::fmod(juce::Time::getMillisecondCounterHiRes() / 900.0, 1.0));
+            const float shimmerX = bar.getX() + (fillW - 24.0f) * phase;
+            if (fillW > 28.0f) {
+                g.setColour(juce::Colours::white.withAlpha(0.35f));
+                g.fillRoundedRectangle(shimmerX, bar.getY() + 2.0f, 24.0f, bar.getHeight() - 4.0f, 4.0f);
+            }
+
+            g.setColour(cyan);
+            g.setFont(juce::FontOptions(12.5f, juce::Font::bold));
+            g.drawText(juce::String(setupPercent) + "%", int(bar.getRight()) + 10, 138, 46, 20, juce::Justification::centredLeft);
         }
 
         // Models section header
@@ -393,7 +417,14 @@ private:
     }
 
     void timerCallback() override {
-        if (isVisible()) refreshState();
+        if (!isVisible()) return;
+        const auto now = juce::Time::getMillisecondCounterHiRes();
+        if (now - lastPollMs >= 400.0) {
+            lastPollMs = now;
+            refreshState();
+        } else if (setupRunning || updateRunning || activeModelId.isNotEmpty()) {
+            repaint(28, 66, getWidth() - 56, 110);
+        }
     }
 
     std::vector<ModelSpec> specs;
@@ -413,4 +444,5 @@ private:
     int updatePercent = 0;
     juce::String latestVersion;
     juce::String updateMessage;
+    double lastPollMs = 0.0;
 };
