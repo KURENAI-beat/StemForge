@@ -91,6 +91,7 @@ public:
         setSize(loaded?880:760,loaded?740:430);statusMessage=ja("取り出す音を選んで、分離を始めましょう。");
         if(loaded)addEvent(ja("音源を読み込みました。波形をクリックすると再生位置を変更できます。"));
         updateControls();
+        modelOverlay.startUpdateCheck();
         if(!StemForgePaths::isEngineReady())openModelManager();
         startTimer(50);pollJob();
     }
@@ -148,8 +149,9 @@ public:
     }
     void updateModelButton(){
         const bool ready=StemForgePaths::isEngineReady();
-        modelsBtn.setButtonText(ready?ja("モデル管理"):ja("セットアップ"));
-        modelsBtn.setComponentID(ready?"":"primary");
+        const bool hasUpd=modelOverlay.hasUpdateAvailable();
+        modelsBtn.setButtonText(!ready?ja("セットアップ"):hasUpd?ja("更新あり ●"):ja("モデル管理"));
+        modelsBtn.setComponentID((!ready||hasUpd)?"primary":"");
         modelsBtn.setEnabled(!busy&&!copying);
     }
     void openModelManager(){
@@ -245,7 +247,7 @@ public:
     void timerCallback() override {
         if(p.previewPlaying())wave.repaint();const auto text=p.previewPlaying()?ja("一時停止"):ja("再生");if(play.getButtonText()!=text)play.setButtonText(text);
         if(loaded&&p.previewPlaying())repaint(640,130,190,34);
-        const auto now=Time::currentTimeMillis();if(now-lastPoll>=500){lastPoll=now;if(!busy&&!copying)refreshDestination();pollJob();if(busy||copying)repaint(32,440,816,91);localizeStandalone();}
+        const auto now=Time::currentTimeMillis();if(now-lastPoll>=500){lastPoll=now;if(!busy&&!copying)refreshDestination();pollJob();if(!showingModels)modelOverlay.refreshState();if(busy||copying)repaint(32,440,816,91);localizeStandalone();}
     }
     void localizeStandalone(){if(p.wrapperType!=AudioProcessor::wrapperType_Standalone)return;std::function<void(Component&)> visit=[&](Component& c){if(auto* b=dynamic_cast<Button*>(&c)){if(b->getButtonText()=="Options")b->setButtonText(ja("設定"));if(b->getButtonText()=="Settings...")b->setButtonText(ja("音声設定"));}if(auto* label=dynamic_cast<Label*>(&c))if(label->getText()=="Audio input is muted to avoid feedback loop")label->setText(ja("音声入力をミュートしています。ファイルの試聴・分離は利用できます。"),dontSendNotification);for(auto* child:c.getChildren())visit(*child);};visit(*getTopLevelComponent());}
     void showMenu(){

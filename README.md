@@ -10,13 +10,14 @@ DAW 上で音源をドロップ・試聴し、必要なパート（ボーカル�
   - `BS-RoFormer ViperX 1297`（ボーカル／伴奏 2ステム高音質）
   - `BS-RoFormer Resurrection` + `BS-RoFormer 1053` + `SW`（3段階分離）
   - `Demucs v4 Fine-tuned`（4ステム分離）
+- **プラグイン内自動アップデート**: GitHub Releases に新バージョンが出るとプラグイン画面に「更新あり」が表示され、ワンクリックで VST3 / AU / エンジンを最新版へ更新できます（ダウンロード済みの AI モデルや仮想環境は保持されます）。
 - **Studio One 連携**: ソングの音声フォルダ（`Media/StemForge`）へ自動保存し、分離結果をそのまま DAW トラックへドラッグ＆ドロップ可能。
 
 ---
 
 ## インストール方法（ビルド済み版・おすすめ）
 
-1. [Releases](https://github.com/KURENAI-beat/StemForge/releases) から最新の `StemForge-v1.0.2-macOS-arm64.zip` をダウンロードして展開します。
+1. [Releases](https://github.com/KURENAI-beat/StemForge/releases) から最新の `StemForge-v1.1.0-macOS-arm64.zip` をダウンロードして展開します。
 2. お使いの DAW に合わせてプラグインをコピーします：
    - **Studio One / Ableton Live / Cubase / Reaper 等（VST3）**:
      `StemForge.vst3` → `~/Library/Audio/Plug-Ins/VST3/`

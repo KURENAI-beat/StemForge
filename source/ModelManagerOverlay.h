@@ -36,6 +36,13 @@ public:
         closeBtn.onClick = [this] { if (onClose) onClose(); };
         addAndMakeVisible(closeBtn);
 
+        updateBtn.setButtonText(juce::String::fromUTF8("更新を確認"));
+        updateBtn.onClick = [this] {
+            if (updateAvailable && !updateRunning) startUpdateApply();
+            else if (!updateRunning) startUpdateCheck();
+        };
+        addAndMakeVisible(updateBtn);
+
         setupBtn.setComponentID("primary");
         setupBtn.setButtonText(juce::String::fromUTF8("エンジンをセットアップ"));
         setupBtn.onClick = [this] { startEngineSetup(); };
@@ -125,6 +132,49 @@ public:
         closeBtn.setEnabled(engineReady && !setupRunning);
         openLogBtn.setVisible(StemForgePaths::engineDir().getChildFile("setup.log").existsAsFile());
 
+        // Poll update_status.json
+        const auto updFile = StemForgePaths::engineDir().getChildFile("update_status.json");
+        updateRunning = false;
+        updateAvailable = false;
+        updateUpdated = false;
+        updatePercent = 0;
+        if (updFile.existsAsFile()) {
+            const auto st = juce::JSON::parse(updFile);
+            if (st.isObject()) {
+                const auto state = st["state"].toString();
+                const int pid = int(st["pid"]);
+                latestVersion = st["latest"].toString();
+                updateMessage = st["message"].toString();
+                updatePercent = juce::jlimit(0, 100, int(st["percent"]));
+                if (state == "checking" || state == "updating") {
+                    if ((pid > 0 && ::kill(pid, 0) == 0) || updateProc.isRunning()) {
+                        updateRunning = true;
+                    }
+                } else if (state == "updated") {
+                    updateUpdated = true;
+                } else if (state == "idle") {
+                    updateAvailable = bool(st["update_available"]);
+                }
+            }
+        }
+        if (updateRunning) {
+            updateBtn.setButtonText(updatePercent > 0 ? juce::String::fromUTF8("更新中 ") + juce::String(updatePercent) + "%" : juce::String::fromUTF8("確認中…"));
+            updateBtn.setComponentID("");
+            updateBtn.setEnabled(false);
+        } else if (updateUpdated) {
+            updateBtn.setButtonText(juce::String::fromUTF8("DAW再起動で反映"));
+            updateBtn.setComponentID("");
+            updateBtn.setEnabled(false);
+        } else if (updateAvailable && latestVersion.isNotEmpty()) {
+            updateBtn.setButtonText("v" + latestVersion + juce::String::fromUTF8(" に更新"));
+            updateBtn.setComponentID("primary");
+            updateBtn.setEnabled(!setupRunning && activeModelId.isEmpty());
+        } else {
+            updateBtn.setButtonText(juce::String::fromUTF8("更新を確認"));
+            updateBtn.setComponentID("");
+            updateBtn.setEnabled(!setupRunning && activeModelId.isEmpty());
+        }
+
         for (int i = 0; i < (int)specs.size(); ++i) {
             auto* b = actionButtons[i];
             const auto& s = specs[(size_t)i];
@@ -167,7 +217,10 @@ public:
 
         g.setColour(muted);
         g.setFont(juce::FontOptions(11.5f));
-        g.drawText(StemForgePaths::engineDir().getFullPathName(), 28, 48, getWidth() - 160, 18, juce::Justification::centredLeft);
+        const juce::String verLine = "v" + juce::String(STEMFORGE_VERSION)
+            + (updateMessage.isNotEmpty() ? "  ·  " + updateMessage : "  ·  " + StemForgePaths::engineDir().getFullPathName());
+        g.setColour(updateAvailable || updateUpdated ? cyan : muted);
+        g.drawText(verLine, 28, 48, getWidth() - 260, 18, juce::Justification::centredLeft);
 
         // Engine card
         const auto card = juce::Rectangle<float>(28, 76, float(getWidth() - 56), 92);
@@ -259,6 +312,7 @@ public:
 
     void resized() override {
         closeBtn.setBounds(getWidth() - 104, 20, 76, 30);
+        updateBtn.setBounds(getWidth() - (closeBtn.isVisible() ? 242 : 160), 20, 130, 30);
         setupBtn.setBounds(getWidth() - 216, 90, 174, 34);
         openDirBtn.setBounds(getWidth() - 216, 130, 84, 26);
         openLogBtn.setBounds(getWidth() - 126, 130, 84, 26);
@@ -270,6 +324,31 @@ public:
             actionButtons[i]->setBounds(getWidth() - 156, rowTop + i * (rowH + gap) + 16, 114, 34);
         }
     }
+
+    void startUpdateCheck() {
+        if (updateRunning) return;
+        StemForgePaths::syncBundledEngine();
+        const auto script = StemForgePaths::updaterScript();
+        if (!script.existsAsFile()) return;
+        updateProc.start(juce::StringArray{StemForgePaths::systemPythonPath(), script.getFullPathName(), "check", "--current", STEMFORGE_VERSION}, 0);
+        updateRunning = true;
+        updateMessage = juce::String::fromUTF8("最新バージョンを確認しています…");
+        repaint();
+    }
+
+    void startUpdateApply() {
+        if (updateRunning) return;
+        StemForgePaths::syncBundledEngine();
+        const auto script = StemForgePaths::updaterScript();
+        if (!script.existsAsFile()) return;
+        updateProc.start(juce::StringArray{StemForgePaths::systemPythonPath(), script.getFullPathName(), "apply", "--current", STEMFORGE_VERSION}, 0);
+        updateRunning = true;
+        updatePercent = 5;
+        updateMessage = juce::String::fromUTF8("アップデートを開始しています…");
+        repaint();
+    }
+
+    bool hasUpdateAvailable() const { return updateAvailable; }
 
 private:
     bool isModelInstalled(const juce::String& id) const {
@@ -318,9 +397,9 @@ private:
     }
 
     std::vector<ModelSpec> specs;
-    juce::TextButton closeBtn, setupBtn, openDirBtn, openLogBtn;
+    juce::TextButton closeBtn, updateBtn, setupBtn, openDirBtn, openLogBtn;
     juce::OwnedArray<juce::TextButton> actionButtons;
-    juce::ChildProcess setupProc, modelProc;
+    juce::ChildProcess setupProc, modelProc, updateProc;
     bool engineReady = false;
     bool setupRunning = false;
     int setupPercent = 0;
@@ -328,4 +407,10 @@ private:
     juce::String activeModelId;
     int activeModelPercent = 0;
     juce::String modelTaskMessage;
+    bool updateRunning = false;
+    bool updateAvailable = false;
+    bool updateUpdated = false;
+    int updatePercent = 0;
+    juce::String latestVersion;
+    juce::String updateMessage;
 };
