@@ -121,6 +121,8 @@ public:
             : engineReady ? juce::String::fromUTF8("再セットアップ") : juce::String::fromUTF8("エンジンをセットアップ"));
         setupBtn.setComponentID(engineReady ? "" : "primary");
         setupBtn.setEnabled(!setupRunning && activeModelId.isEmpty());
+        closeBtn.setVisible(engineReady);
+        closeBtn.setEnabled(engineReady && !setupRunning);
         openLogBtn.setVisible(StemForgePaths::engineDir().getChildFile("setup.log").existsAsFile());
 
         for (int i = 0; i < (int)specs.size(); ++i) {
@@ -159,7 +161,9 @@ public:
 
         g.setColour(juce::Colours::white);
         g.setFont(juce::FontOptions(18.0f, juce::Font::bold));
-        g.drawText(juce::String::fromUTF8("エンジン ＆ AIモデル管理"), 28, 20, 420, 28, juce::Justification::centredLeft);
+        g.drawText(engineReady ? juce::String::fromUTF8("エンジン ＆ AIモデル管理")
+                               : juce::String::fromUTF8("StemForge 初回セットアップ"),
+                   28, 20, 420, 28, juce::Justification::centredLeft);
 
         g.setColour(muted);
         g.setFont(juce::FontOptions(11.5f));

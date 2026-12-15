@@ -16,7 +16,7 @@ DAW 上で音源をドロップ・試聴し、必要なパート（ボーカル�
 
 ## インストール方法（ビルド済み版・おすすめ）
 
-1. [Releases](https://github.com/KURENAI-beat/StemForge/releases) から最新の `StemForge-v1.0.1-macOS-arm64.zip` をダウンロードして展開します。
+1. [Releases](https://github.com/KURENAI-beat/StemForge/releases) から最新の `StemForge-v1.0.2-macOS-arm64.zip` をダウンロードして展開します。
 2. お使いの DAW に合わせてプラグインをコピーします：
    - **Studio One / Ableton Live / Cubase / Reaper 等（VST3）**:
      `StemForge.vst3` → `~/Library/Audio/Plug-Ins/VST3/`
