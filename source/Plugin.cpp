@@ -90,7 +90,9 @@ public:
         if(File(p.input).existsAsFile()){loaded=p.loadPreview(File(p.input));if(loaded){wave.setFile(File(p.input));previewTitle=ja("原音");sourceTitle=File(p.input).getFileName();}}
         setSize(loaded?880:760,loaded?740:430);statusMessage=ja("取り出す音を選んで、分離を始めましょう。");
         if(loaded)addEvent(ja("音源を読み込みました。波形をクリックすると再生位置を変更できます。"));
-        updateControls();startTimer(50);pollJob();
+        updateControls();
+        if(!StemForgePaths::isEngineReady())openModelManager();
+        startTimer(50);pollJob();
     }
     ~ForgeEditor() override {stopTimer();p.stopPreview();setLookAndFeel(nullptr);results.setModel(nullptr);}
     void paint(Graphics& g) override {
@@ -171,7 +173,7 @@ public:
         setSize(880,740);addEvent(ja("音源を読み込みました。再生ボタンで試聴できます。"));addEvent(ja("取り出したい楽器を選んでください。"));updateControls();
     }
     void chooseAudio(){chooser=std::make_unique<FileChooser>(ja("分離する音源を選択"),File(p.input),"*.wav;*.flac;*.aiff;*.aif;*.mp3;*.m4a");chooser->launchAsync(FileBrowserComponent::openMode|FileBrowserComponent::canSelectFiles,[safe=Component::SafePointer<ForgeEditor>(this)](const FileChooser& c){if(safe&&c.getResult().existsAsFile())safe->selectAudio(c.getResult());});}
-    bool isInterestedInFileDrag(const StringArray& files) override{return !busy&&!copying&&files.size()==1&&File(files[0]).hasFileExtension("wav;flac;aiff;aif;mp3;m4a;ogg");}
+    bool isInterestedInFileDrag(const StringArray& files) override{return !showingModels&&!busy&&!copying&&files.size()==1&&File(files[0]).hasFileExtension("wav;flac;aiff;aif;mp3;m4a;ogg");}
     void fileDragEnter(const StringArray&,int,int) override {dragHover=true;repaint();}
     void fileDragExit(const StringArray&) override {dragHover=false;repaint();}
     void filesDropped(const StringArray& paths,int,int) override {dragHover=false;if(isInterestedInFileDrag(paths))selectAudio(File(paths[0]));}
