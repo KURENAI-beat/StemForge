@@ -76,9 +76,11 @@ inline void syncBundledEngine() {
         if (!s.existsAsFile())
             continue;
         const auto d = dst.getChildFile(name);
-        const auto srcText = s.loadFileAsString();
-        if (!d.existsAsFile() || d.loadFileAsString() != srcText) {
-            d.replaceWithText(srcText);
+        juce::MemoryBlock srcData, dstData;
+        s.loadFileAsData(srcData);
+        const bool same = d.existsAsFile() && d.loadFileAsData(dstData) && (srcData == dstData);
+        if (!same) {
+            s.copyFileTo(d);
         }
         if (name.endsWith(".sh") || name.endsWith(".py")) {
             ::chmod(d.getFullPathName().toRawUTF8(), 0755);
