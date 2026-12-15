@@ -37,6 +37,16 @@ inline juce::File setupScript() {
     return engineDir().getChildFile("setup.sh");
 }
 
+inline juce::File updaterScript() {
+    return engineDir().getChildFile("updater.py");
+}
+
+inline juce::String systemPythonPath() {
+    if (juce::File("/usr/bin/python3").existsAsFile()) return "/usr/bin/python3";
+    if (pythonExe().existsAsFile()) return pythonExe().getFullPathName();
+    return "python3";
+}
+
 inline bool isEngineReady() {
     return pythonExe().existsAsFile() && workerScript().existsAsFile();
 }
@@ -60,7 +70,7 @@ inline void syncBundledEngine() {
     if (!src.isDirectory())
         return;
 
-    const juce::StringArray files{"worker.py", "downloads.py", "models_cli.py", "setup.sh", "requirements.txt"};
+    const juce::StringArray files{"worker.py", "downloads.py", "models_cli.py", "setup.sh", "updater.py", "requirements.txt"};
     for (const auto& name : files) {
         const auto s = src.getChildFile(name);
         if (!s.existsAsFile())

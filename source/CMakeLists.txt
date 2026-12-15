@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(StemForge VERSION 1.0.0)
+project(StemForge VERSION 1.1.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0" CACHE STRING "")
 add_subdirectory("${JUCE_PATH}" JUCE)
@@ -17,11 +17,11 @@ juce_add_plugin(StemForge
     COPY_PLUGIN_AFTER_BUILD FALSE)
 target_sources(StemForge PRIVATE Plugin.cpp)
 target_include_directories(StemForge SYSTEM PUBLIC "${JUCE_PATH}/modules/juce_audio_processors_headless/format_types/VST3_SDK")
-target_compile_definitions(StemForge PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+target_compile_definitions(StemForge PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 STEMFORGE_VERSION="${PROJECT_VERSION}")
 target_link_libraries(StemForge PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 set(STEMFORGE_ENGINE_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../engine")
-set(STEMFORGE_ENGINE_FILES worker.py downloads.py models_cli.py setup.sh requirements.txt)
+set(STEMFORGE_ENGINE_FILES worker.py downloads.py models_cli.py setup.sh updater.py requirements.txt)
 
 foreach(target_name IN ITEMS StemForge_VST3 StemForge_AU StemForge_Standalone)
     if(TARGET ${target_name})
