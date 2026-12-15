@@ -1,6 +1,6 @@
 # StemForge
 
-Studio One / macOS (Apple Silicon) 向けの AI ステム分離 VST3 プラグイン（＋スタンドアロンアプリ）です。
+Studio One / GarageBand / Logic Pro / その他 macOS (Apple Silicon) 向け DAW で使える AI ステム分離プラグイン（**VST3 / AU / Standalone**）です。
 DAW 上で音源をドロップ・試聴し、必要なパート（ボーカル・ドラム・ベース・ギター・ピアノ・その他・伴奏）を選んで高精度に分離できます。
 
 ## 特徴
@@ -16,11 +16,14 @@ DAW 上で音源をドロップ・試聴し、必要なパート（ボーカル�
 
 ## インストール方法（ビルド済み版・おすすめ）
 
-1. [Releases](https://github.com/KURENAI-beat/StemForge/releases) から最新の `StemForge-v1.0.0-macOS-arm64.zip` をダウンロードして展開します。
-2. `StemForge.vst3` を以下のフォルダへコピーします：
-   ```text
-   ~/Library/Audio/Plug-Ins/VST3/
-   ```
+1. [Releases](https://github.com/KURENAI-beat/StemForge/releases) から最新の `StemForge-v1.0.1-macOS-arm64.zip` をダウンロードして展開します。
+2. お使いの DAW に合わせてプラグインをコピーします：
+   - **Studio One / Ableton Live / Cubase / Reaper 等（VST3）**:
+     `StemForge.vst3` → `~/Library/Audio/Plug-Ins/VST3/`
+   - **GarageBand / Logic Pro（AU）**:
+     `StemForge.component` → `~/Library/Audio/Plug-Ins/Components/`
+   - **DAW なしで使う場合（Standalone）**:
+     `StemForge.app` をそのまま起動（分離した WAV を GarageBand 等へドラッグ＆ドロップ可能）
    （※初回起動時に macOS の警告が出る場合は、システム設定 → プライバシーとセキュリティから許可してください）
 3. 音声デコード用に `ffmpeg` が未導入の場合はインストールします：
    ```bash
@@ -42,9 +45,11 @@ git clone https://github.com/KURENAI-beat/StemForge.git
 git clone --depth 1 --branch 8.0.12 https://github.com/juce-framework/JUCE.git JUCE
 
 cmake -S StemForge/source -B build -DJUCE_PATH="$(pwd)/JUCE" -DCMAKE_BUILD_TYPE=Release
-cmake --build build --target StemForge_VST3 StemForge_Standalone -j 6
+cmake --build build --target StemForge_VST3 StemForge_AU StemForge_Standalone -j 6
 codesign --force --deep --sign - build/StemForge_artefacts/Release/VST3/StemForge.vst3
+codesign --force --deep --sign - build/StemForge_artefacts/Release/AU/StemForge.component
 cp -R build/StemForge_artefacts/Release/VST3/StemForge.vst3 ~/Library/Audio/Plug-Ins/VST3/
+cp -R build/StemForge_artefacts/Release/AU/StemForge.component ~/Library/Audio/Plug-Ins/Components/
 ```
 
 ## リポジトリ構成
