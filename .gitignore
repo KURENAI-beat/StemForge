@@ -1,0 +1,17 @@
+# Python virtualenv and caches
+engine/.venv/
+**/__pycache__/
+*.pyc
+*.pyo
+*.lock
+
+# Downloaded AI model weights & runtime caches (re-downloaded automatically)
+engine/models/
+engine/cache/
+engine/engine.lock
+
+# Temporary separation results
+results/
+
+# macOS
+.DS_Store
