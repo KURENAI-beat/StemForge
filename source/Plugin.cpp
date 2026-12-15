@@ -140,7 +140,7 @@ public:
         choose.setButtonText(loaded?ja("音源を変更"):ja("ファイルを選ぶ"));choose.setComponentID(loaded?"":"primary");choose.setEnabled(!busy&&!copying);
         separate.setComponentID("primary");separate.setButtonText(busy?ja("中止する"):ja("選んだ音を分離"));separate.setEnabled(!copying&&(busy||!p.selectedStems.isEmpty()));
         play.setButtonText(p.previewPlaying()?ja("一時停止"):ja("再生"));play.setEnabled(p.hasPreview());original.setEnabled(File(p.input).existsAsFile());original.setVisible(loaded&&previewTitle!=ja("原音"));
-        destination.setText(p.wrapperType==AudioProcessor::wrapperType_Standalone?ja("保存先：アプリ内の一時フォルダ"):p.projectFolder.isEmpty()?ja("保存先：Studio Oneのソングを保存してください"):ja("自動保存：")+File(p.projectFolder).getFileName()+" / "+File(p.output).getParentDirectory().getFileName(),dontSendNotification);
+        destination.setText(p.projectFolder.isNotEmpty()?ja("自動保存：")+File(p.projectFolder).getFileName()+" / "+File(p.output).getParentDirectory().getFileName():ja("保存先：StemForge/results（共通フォルダ）"),dontSendNotification);
         destination.setTooltip(p.output);
         dragAll.setEnabled(portableFiles());updateModelButton();resized();repaint();
     }
@@ -176,15 +176,23 @@ public:
     void fileDragExit(const StringArray&) override {dragHover=false;repaint();}
     void filesDropped(const StringArray& paths,int,int) override {dragHover=false;if(isInterestedInFileDrag(paths))selectAudio(File(paths[0]));}
     bool refreshDestination(){
-        if(p.wrapperType==AudioProcessor::wrapperType_Standalone){p.projectFolder.clear();p.output=root.getChildFile("results").getFullPathName();return true;}
-        const auto folders=p.songContext.folders();
-        if(!folders.available){p.projectFolder.clear();p.output.clear();return false;}
-        const auto previous=p.output;p.projectFolder=folders.document.getFullPathName();p.output=folders.audio.getChildFile("StemForge").getFullPathName();
-        if(p.job.isNotEmpty()&&!File(p.job).getParentDirectory().isDirectory()){
-            const auto relocated=File(p.output).getChildFile(File(p.job).getParentDirectory().getFileName()).getChildFile("job.json");
-            if(!completedStemPaths(relocated).isEmpty())p.job=relocated.getFullPathName();
+        const auto previous=p.output;
+        if(p.wrapperType!=AudioProcessor::wrapperType_Standalone){
+            const auto folders=p.songContext.folders();
+            if(folders.available){
+                p.projectFolder=folders.document.getFullPathName();
+                p.output=folders.audio.getChildFile("StemForge").getFullPathName();
+                if(p.job.isNotEmpty()&&!File(p.job).getParentDirectory().isDirectory()){
+                    const auto relocated=File(p.output).getChildFile(File(p.job).getParentDirectory().getFileName()).getChildFile("job.json");
+                    if(!completedStemPaths(relocated).isEmpty())p.job=relocated.getFullPathName();
+                }
+                if(previous!=p.output&&loaded&&!exportFiles.isEmpty()&&!busy&&!copying)stageResults();
+                return true;
+            }
         }
-        if(previous!=p.output&&loaded&&!exportFiles.isEmpty()&&!busy&&!copying)stageResults();
+        p.projectFolder.clear();
+        p.output=root.getChildFile("results").getFullPathName();
+        File(p.output).createDirectory();
         return true;
     }
     void stageResults(){

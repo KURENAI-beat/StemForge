@@ -8,7 +8,7 @@ juce_add_plugin(StemForge
     BUNDLE_ID "audio.kurenai.stemforge"
     PLUGIN_MANUFACTURER_CODE Krna
     PLUGIN_CODE StFg
-    FORMATS VST3 Standalone
+    FORMATS VST3 AU Standalone
     PRODUCT_NAME "StemForge"
     PLIST_TO_MERGE "<plist><dict><key>CFBundleDevelopmentRegion</key><string>ja</string><key>CFBundleLocalizations</key><array><string>ja</string><string>en</string></array></dict></plist>"
     IS_SYNTH FALSE
@@ -23,7 +23,7 @@ target_link_libraries(StemForge PRIVATE juce::juce_audio_utils PUBLIC juce::juce
 set(STEMFORGE_ENGINE_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../engine")
 set(STEMFORGE_ENGINE_FILES worker.py downloads.py models_cli.py setup.sh requirements.txt)
 
-foreach(target_name IN ITEMS StemForge_VST3 StemForge_Standalone)
+foreach(target_name IN ITEMS StemForge_VST3 StemForge_AU StemForge_Standalone)
     if(TARGET ${target_name})
         add_custom_command(TARGET ${target_name} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:${target_name}>/Resources/engine"
