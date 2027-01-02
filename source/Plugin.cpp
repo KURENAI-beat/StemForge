@@ -107,7 +107,7 @@ public:
         g.setColour(Colour(0xffe8deef));g.setFont(FontOptions(17,Font::bold));g.drawText("STEMFORGE",32,21,200,28,Justification::centredLeft);
         g.setColour(muted);g.setFont(FontOptions(11));g.drawText("MAKE ROOM FOR EVERY SOUND",32,48,300,17,Justification::centredLeft);
         if(!loaded){
-            auto drop=Rectangle<float>(52,88,float(getWidth()-104),246);g.setColour(dragHover?Colour(0xff292030):Colour(0xff15121d));g.fillRoundedRectangle(drop,18);
+            auto drop=juce::Rectangle<float>(52,88,float(getWidth()-104),246);g.setColour(dragHover?Colour(0xff292030):Colour(0xff15121d));g.fillRoundedRectangle(drop,18);
             Path path,dashed;path.addRoundedRectangle(drop,18);const float lengths[]{7,7};PathStrokeType(1).createDashedStroke(dashed,path,lengths,2);g.setColour(dragHover?cyan:Colour(0xff8b8295));g.fillPath(dashed);
             g.setColour(muted);g.setFont(FontOptions(14));g.drawText(ja("または、ここに音源をドラッグ＆ドロップ"),72,244,getWidth()-144,26,Justification::centred);
             g.setFont(FontOptions(11));g.drawText(ja("WAV · MP3 · FLAC · AIFF · M4A"),72,280,getWidth()-144,20,Justification::centred);
@@ -278,7 +278,7 @@ public:
     String getTooltipForRow(int row) override{return isPositiveAndBelow(row,exportFiles.size())?ja("クリックで波形を表示・再生ボタンで試聴。DAWへドラッグできます。"):String();}
     void paintListBoxItem(int row,Graphics& g,int width,int height,bool selected) override {
         if(!isPositiveAndBelow(row,exportFiles.size()))return;
-        if(selected){g.setColour(Colour(0xff35263e));g.fillRoundedRectangle(Rectangle<float>(0,2,float(width),float(height-4)),8);}
+        if(selected){g.setColour(Colour(0xff35263e));g.fillRoundedRectangle(juce::Rectangle<float>(0,2,float(width),float(height-4)),8);}
         g.setColour(selected?pink:Colour(0xffdbd3e6));g.setFont(FontOptions(14,Font::bold));g.drawText(stemName(File(exportFiles[row]).getFileNameWithoutExtension()),12,0,300,height,Justification::centredLeft);
         g.setColour(muted);g.setFont(FontOptions(11));g.drawText(File(exportFiles[row]).getFileName(),320,0,width-360,height,Justification::centredLeft);g.drawText(ja("⠿"),width-28,0,20,height,Justification::centred);
     }
