@@ -1,8 +1,6 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "EnginePaths.h"
-#include <signal.h>
-#include <cerrno>
 
 class ModelManagerOverlay final : public juce::Component, private juce::Timer {
 public:
@@ -86,9 +84,7 @@ public:
                 setupMessage = st["message"].toString();
                 setupPercent = juce::jlimit(0, 100, int(st["percent"]));
                 if (state == "running") {
-                    if (pid > 0 && ::kill(pid, 0) == 0) {
-                        setupRunning = true;
-                    } else if (setupProc.isRunning()) {
+                    if (StemForgePaths::isPidAlive(pid) || setupProc.isRunning()) {
                         setupRunning = true;
                     } else {
                         setupMessage = juce::String::fromUTF8("セットアップが中断されました。もう一度お試しください。");
@@ -97,8 +93,13 @@ public:
             }
         }
         if (setupMessage.isEmpty()) {
+#if JUCE_WINDOWS
+            const auto readyMsg = juce::String::fromUTF8("Python分離エンジン（NVIDIA CUDA / CPU対応）は準備完了です。");
+#else
+            const auto readyMsg = juce::String::fromUTF8("Python分離エンジン（Apple Silicon MPS対応）は準備完了です。");
+#endif
             setupMessage = engineReady
-                ? juce::String::fromUTF8("Python分離エンジン（Apple Silicon MPS対応）は準備完了です。")
+                ? readyMsg
                 : juce::String::fromUTF8("初回のみPython環境とAIライブラリの自動セットアップが必要です（数分かかります）。");
         }
 
@@ -113,7 +114,7 @@ public:
                 const int pid = int(st["pid"]);
                 modelTaskMessage = st["message"].toString();
                 if (state == "running") {
-                    if ((pid > 0 && ::kill(pid, 0) == 0) || modelProc.isRunning()) {
+                    if (StemForgePaths::isPidAlive(pid) || modelProc.isRunning()) {
                         activeModelId = st["model"].toString();
                         activeModelPercent = juce::jlimit(0, 100, int(st["percent"]));
                     } else {
@@ -147,7 +148,7 @@ public:
                 updateMessage = st["message"].toString();
                 updatePercent = juce::jlimit(0, 100, int(st["percent"]));
                 if (state == "checking" || state == "updating") {
-                    if ((pid > 0 && ::kill(pid, 0) == 0) || updateProc.isRunning()) {
+                    if (StemForgePaths::isPidAlive(pid) || updateProc.isRunning()) {
                         updateRunning = true;
                     }
                 } else if (state == "updated") {
@@ -352,9 +353,10 @@ public:
     void startUpdateCheck() {
         if (updateRunning) return;
         StemForgePaths::syncBundledEngine();
+        const auto py = StemForgePaths::updaterPythonPath();
         const auto script = StemForgePaths::updaterScript();
-        if (!script.existsAsFile()) return;
-        updateProc.start(juce::StringArray{StemForgePaths::systemPythonPath(), script.getFullPathName(), "check", "--current", STEMFORGE_VERSION}, 0);
+        if (py.isEmpty() || !script.existsAsFile()) return;
+        updateProc.start(juce::StringArray{py, script.getFullPathName(), "check", "--current", STEMFORGE_VERSION}, 0);
         updateRunning = true;
         updateMessage = juce::String::fromUTF8("最新バージョンを確認しています…");
         repaint();
@@ -363,9 +365,16 @@ public:
     void startUpdateApply() {
         if (updateRunning) return;
         StemForgePaths::syncBundledEngine();
+        const auto py = StemForgePaths::updaterPythonPath();
         const auto script = StemForgePaths::updaterScript();
-        if (!script.existsAsFile()) return;
-        updateProc.start(juce::StringArray{StemForgePaths::systemPythonPath(), script.getFullPathName(), "apply", "--current", STEMFORGE_VERSION}, 0);
+        if (py.isEmpty() || !script.existsAsFile()) return;
+        juce::StringArray args{py, script.getFullPathName(), "apply", "--current", STEMFORGE_VERSION};
+        const auto bundle = StemForgePaths::currentVst3BundlePath();
+        if (bundle.isNotEmpty()) {
+            args.add("--bundle");
+            args.add(bundle);
+        }
+        updateProc.start(args, 0);
         updateRunning = true;
         updatePercent = 5;
         updateMessage = juce::String::fromUTF8("アップデートを開始しています…");
@@ -384,11 +393,11 @@ private:
         StemForgePaths::syncBundledEngine();
         const auto script = StemForgePaths::setupScript();
         if (!script.existsAsFile()) {
-            setupMessage = juce::String::fromUTF8("setup.sh が見つかりません。");
+            setupMessage = script.getFileName() + juce::String::fromUTF8(" が見つかりません。");
             repaint();
             return;
         }
-        setupProc.start(juce::StringArray{"/bin/bash", script.getFullPathName(), StemForgePaths::engineDir().getFullPathName()}, 0);
+        setupProc.start(StemForgePaths::setupCommand(), 0);
         setupRunning = true;
         setupPercent = 5;
         setupMessage = juce::String::fromUTF8("セットアップを開始しています…");

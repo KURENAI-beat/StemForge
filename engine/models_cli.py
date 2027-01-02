@@ -75,7 +75,11 @@ def cmd_status():
         item['installed'] = installed
         item['size_mb'] = size_mb
         items.append(item)
-    ffmpeg_path = shutil.which('ffmpeg', path=f"/opt/homebrew/bin:/usr/local/bin:{ROOT / 'bin'}:{os.environ.get('PATH', '')}")
+    search_paths = [str(ROOT / 'bin')]
+    if sys.platform != 'win32':
+        search_paths.extend(['/opt/homebrew/bin', '/usr/local/bin'])
+    search_paths.append(os.environ.get('PATH', ''))
+    ffmpeg_path = shutil.which('ffmpeg', path=os.pathsep.join(search_paths))
     out = {
         'models_dir': str(MODELS_DIR),
         'ffmpeg': ffmpeg_path or '',

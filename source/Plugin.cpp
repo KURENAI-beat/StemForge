@@ -2,8 +2,6 @@
 #include "OutputFiles.h"
 #include "EnginePaths.h"
 #include "ModelManagerOverlay.h"
-#include <signal.h>
-#include <cerrno>
 using namespace juce;
 static String ja(const char* s){return String::fromUTF8(s);}
 static const Colour ink(0xff101018),panel(0xff191822),muted(0xff9994a8),pink(0xffd783e9),cyan(0xff45c9ee);
@@ -15,7 +13,12 @@ static String stemName(const String& key){
 }
 class StudioLook final:public LookAndFeel_V4 {
 public:
-    StudioLook(){setColour(PopupMenu::backgroundColourId,panel);setColour(PopupMenu::textColourId,Colours::white);setColour(PopupMenu::highlightedBackgroundColourId,Colour(0xff46304f));setColour(TooltipWindow::backgroundColourId,panel);setColour(TooltipWindow::textColourId,Colours::white);}
+    StudioLook(){
+#if JUCE_WINDOWS
+        setDefaultSansSerifTypefaceName("Yu Gothic UI");
+#endif
+        setColour(PopupMenu::backgroundColourId,panel);setColour(PopupMenu::textColourId,Colours::white);setColour(PopupMenu::highlightedBackgroundColourId,Colour(0xff46304f));setColour(TooltipWindow::backgroundColourId,panel);setColour(TooltipWindow::textColourId,Colours::white);
+    }
     void drawButtonBackground(Graphics& g,Button& b,const Colour&,bool over,bool down) override {
         auto area=b.getLocalBounds().toFloat().reduced(1);const bool primary=b.getComponentID()=="primary";
         if(primary){ColourGradient gradient(Colour(0xffe9ae85),area.getX(),0,cyan,area.getRight(),area.getBottom(),false);gradient.addColour(0.48,pink);g.setGradientFill(gradient);}
@@ -236,7 +239,7 @@ public:
         const auto st=JSON::parse(File(p.job).getSiblingFile("status.json"));
         if(st.isObject()){
             busy=st["state"].toString()=="running";const int pid=int(st["pid"]);
-            if(busy&&pid>0&&::kill(pid,0)!=0&&errno==ESRCH){busy=false;addEvent(ja("処理が停止しました。もう一度分離を開始してください。"));}
+            if(busy&&pid>0&&!StemForgePaths::isPidAlive(pid)){busy=false;addEvent(ja("処理が停止しました。もう一度分離を開始してください。"));}
             const auto message=readableStatus(st),state=st["state"].toString();
             if(message!=observedMessage||p.job!=observedJob||state!=observedState){observedMessage=message;observedState=state;observedJob=p.job;addEvent(message);}
         }else if(busy&&!p.worker.isRunning()){busy=false;addEvent(ja("処理を開始できませんでした。詳細ログを確認してください。"));}
@@ -251,7 +254,12 @@ public:
     }
     void localizeStandalone(){if(p.wrapperType!=AudioProcessor::wrapperType_Standalone)return;std::function<void(Component&)> visit=[&](Component& c){if(auto* b=dynamic_cast<Button*>(&c)){if(b->getButtonText()=="Options")b->setButtonText(ja("設定"));if(b->getButtonText()=="Settings...")b->setButtonText(ja("音声設定"));}if(auto* label=dynamic_cast<Label*>(&c))if(label->getText()=="Audio input is muted to avoid feedback loop")label->setText(ja("音声入力をミュートしています。ファイルの試聴・分離は利用できます。"),dontSendNotification);for(auto* child:c.getChildren())visit(*child);};visit(*getTopLevelComponent());}
     void showMenu(){
-        PopupMenu menu;menu.addItem(1,ja("過去の分離結果を開く…"),!busy&&!copying);menu.addItem(2,ja("保存先をFinderで開く"),File(p.output).isDirectory());
+#if JUCE_WINDOWS
+        const auto openFolderLabel=ja("保存先をエクスプローラーで開く");
+#else
+        const auto openFolderLabel=ja("保存先をFinderで開く");
+#endif
+        PopupMenu menu;menu.addItem(1,ja("過去の分離結果を開く…"),!busy&&!copying);menu.addItem(2,openFolderLabel,File(p.output).isDirectory());
         menu.addItem(3,ja("詳細ログを開く"),p.job.isNotEmpty()&&File(p.job).getSiblingFile("engine.log").existsAsFile());
         menu.addItem(4,ja("エンジン ＆ モデル管理…"),!busy&&!copying);
         PopupMenu quality;quality.addItem(10,ja("自動（選んだ楽器に合わせる）"),true,p.mode==0);quality.addItem(11,ja("6ステム・RoFormer"),true,p.mode==1);quality.addItem(12,ja("3段階・RoFormer"),true,p.mode==2);quality.addItem(14,ja("4ステム・Demucs"),true,p.mode==4);menu.addSubMenu(ja("分離方式"),quality,!busy);

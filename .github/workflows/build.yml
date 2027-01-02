@@ -1,0 +1,81 @@
+name: Build StemForge (Windows & macOS)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Windows x64 (VST3 & Standalone)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout StemForge
+        uses: actions/checkout@v4
+
+      - name: Clone JUCE 8.0.12
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch 8.0.12 https://github.com/juce-framework/JUCE.git ../JUCE
+
+      - name: Configure & Build (MSVC x64 Release)
+        shell: pwsh
+        run: |
+          $jucePath = (Resolve-Path "../JUCE").Path
+          cmake -S source -B build -A x64 -DJUCE_PATH="$jucePath"
+          cmake --build build --config Release --target StemForge_VST3 StemForge_Standalone --parallel 4
+
+      - name: Package Windows Release ZIP
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path source/CMakeLists.txt -Pattern 'project\(StemForge VERSION ([0-9.]+)\)').Matches.Groups[1].Value
+          $pkgName = "StemForge-v$ver-Windows-x64"
+          $outDir = "dist/$pkgName"
+          New-Item -ItemType Directory -Force -Path "$outDir/Standalone" | Out-Null
+
+          $vstSrc = Get-ChildItem -Path build -Recurse -Directory -Filter "StemForge.vst3" | Select-Object -First 1
+          if (-not $vstSrc) { throw "StemForge.vst3 bundle not found!" }
+          if (-not (Test-Path (Join-Path $vstSrc.FullName "Contents/Resources/engine/setup.ps1"))) {
+            throw "Bundled setup.ps1 missing inside StemForge.vst3!"
+          }
+          Copy-Item -Recurse -Force $vstSrc.FullName "$outDir/StemForge.vst3"
+
+          $exeSrc = Get-ChildItem -Path build -Recurse -File -Filter "StemForge.exe" | Where-Object { $_.FullName -match "Standalone" } | Select-Object -First 1
+          if (-not $exeSrc) { throw "Standalone StemForge.exe not found!" }
+          Copy-Item -Force $exeSrc.FullName "$outDir/Standalone/StemForge.exe"
+          Copy-Item -Recurse -Force (Join-Path $exeSrc.DirectoryName "engine") "$outDir/Standalone/engine"
+
+          Copy-Item -Force README.md "$outDir/README.md"
+          if (Test-Path LICENSE) { Copy-Item -Force LICENSE "$outDir/LICENSE" }
+
+          Compress-Archive -Path $outDir -DestinationPath "dist/$pkgName.zip" -Force
+          Get-ChildItem dist
+          "ZIP_PATH=dist/$pkgName.zip" >> $env:GITHUB_OUTPUT
+        id: pkg
+
+      - name: Upload Windows Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StemForge-Windows-x64
+          path: ${{ steps.pkg.outputs.ZIP_PATH }}
+
+      - name: Attach Windows ZIP to GitHub Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $zip = "${{ steps.pkg.outputs.ZIP_PATH }}"
+          $exists = $true
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) { $exists = $false }
+          if ($exists) {
+            gh release upload $tag $zip --clobber
+          } else {
+            gh release create $tag $zip --title "StemForge $tag" --generate-notes
+          }

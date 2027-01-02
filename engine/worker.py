@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """StemForge offline inference worker; one process per immutable job directory."""
-import argparse, gc, fcntl, hashlib, json, math, os, shutil, signal, subprocess, sys, threading, time, traceback
+import argparse, gc, hashlib, json, math, os, shutil, signal, subprocess, sys, threading, time, traceback
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent
-os.environ['PATH'] = '/opt/homebrew/bin:/usr/bin:/bin:' + os.environ.get('PATH', '')
+_extra_paths = [str(ROOT / 'bin')]
+if sys.platform != 'win32':
+    _extra_paths.extend(['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'])
+os.environ['PATH'] = os.pathsep.join(_extra_paths + [os.environ.get('PATH', '')])
 os.environ.setdefault('PYTORCH_ENABLE_MPS_FALLBACK', '1')
 os.environ.setdefault('TORCH_HOME', str(ROOT / 'models' / 'torch'))
 os.environ.setdefault('NUMBA_CACHE_DIR', str(ROOT / 'cache'))
@@ -21,7 +24,7 @@ MODELS = {
 
 def atomic_json(path, value):
     tmp = path.with_suffix('.tmp')
-    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2))
+    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding='utf-8')
     os.replace(tmp, path)
 
 def align_audio(audio, source_rate, target_rate, frames):
@@ -87,7 +90,7 @@ def selected_stems_for_job(job, mode):
 def run(job_path):
     job_path = Path(job_path).resolve()
     folder = job_path.parent
-    job = json.loads(job_path.read_text())
+    job = json.loads(job_path.read_text(encoding='utf-8'))
     mode = int(job.get('mode', 1))
     if mode not in MODELS:
         raise ValueError(f'Unknown mode: {mode}')
@@ -128,6 +131,7 @@ def run(job_path):
         import soundfile as sf
         import torch
         from audio_separator.separator import Separator
+        from filelock import FileLock
         from downloads import safe_download
 
         class SafeSeparator(Separator):
@@ -138,17 +142,24 @@ def run(job_path):
         torch.manual_seed(42)
         import random
         random.seed(42)
-        state['device'] = 'mps' if torch.backends.mps.is_available() else 'cpu'
+        if torch.cuda.is_available():
+            state['device'] = 'cuda'
+        elif hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():
+            state['device'] = 'mps'
+        else:
+            state['device'] = 'cpu'
         print('Device:', state['device'], 'torch:', torch.__version__, flush=True)
 
-        with open(ROOT / 'engine.lock', 'a') as lock:
-            update('ほかの分離処理が終わるまで待機しています…')
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        update('ほかの分離処理が終わるまで待機しています…')
+        with FileLock(str(ROOT / 'engine.lock')):
             scratch.mkdir(exist_ok=True)
             update('音源を読み込んでいます…')
             decoded = scratch / 'original.wav'
+            ffmpeg_bin = shutil.which('ffmpeg')
+            if not ffmpeg_bin:
+                raise RuntimeError('ffmpegが見つかりません。エンジンを再セットアップするか ffmpeg を導入してください。')
             subprocess.run([
-                '/opt/homebrew/bin/ffmpeg', '-nostdin', '-v', 'error', '-y',
+                ffmpeg_bin, '-nostdin', '-v', 'error', '-y',
                 '-i', str(source), '-vn', '-ac', '2', '-c:a', 'pcm_f32le', str(decoded)
             ], check=True)
             original, rate = sf.read(decoded, dtype='float32', always_2d=True)
@@ -245,7 +256,8 @@ def run(job_path):
                     raise RuntimeError('Stage 1 did not return both vocals and instrumental')
                 del sep1
                 gc.collect()
-                if torch.backends.mps.is_available(): torch.mps.empty_cache()
+                if torch.cuda.is_available(): torch.cuda.empty_cache()
+                if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available(): torch.mps.empty_cache()
 
                 # Stage 2: Separate Instrumental into (Melodic: Keys/Piano/Brass/Guitar) and (Rhythm: Drum-Bass)
                 update('2/3：伴奏からドラム・ベースと残りの楽器を分離しています…')
@@ -268,7 +280,8 @@ def run(job_path):
                     raise RuntimeError('Stage 2 did not return both rhythm and melodic stems')
                 del sep2
                 gc.collect()
-                if torch.backends.mps.is_available(): torch.mps.empty_cache()
+                if torch.cuda.is_available(): torch.cuda.empty_cache()
+                if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available(): torch.mps.empty_cache()
 
                 # Stage 3: Extract clean Bass, Drums, Piano, Guitar, Other from Instrumental using BS-Roformer-SW
                 update('3/3：伴奏をベース・ドラム・ピアノ・ギター・その他に分離しています…')
@@ -376,9 +389,12 @@ if __name__ == '__main__':
     parser.add_argument('--job', required=True)
     args = parser.parse_args()
     folder = Path(args.job).resolve().parent
-    with open(folder / 'engine.log', 'a', buffering=1) as log:
-        os.dup2(log.fileno(), 1)
-        os.dup2(log.fileno(), 2)
+    with open(folder / 'engine.log', 'a', buffering=1, encoding='utf-8', errors='replace') as log:
+        try:
+            os.dup2(log.fileno(), 1)
+            os.dup2(log.fileno(), 2)
+        except OSError:
+            pass
         sys.stdout = log
         sys.stderr = log
         sys.exit(run(args.job))
